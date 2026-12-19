@@ -208,14 +208,11 @@ class User(baseDB.User):
     
     def get_packs(self) -> List[Dict[str, str]]:
         packs: List[Dict[str, str]] = []
-        missing_packs: List[str] = []
         for packid in list(self["packs"]):
             try:
                 packs.append({packid: Pack(packid)["title"]})
             except NotFoundException:
-                missing_packs.append(packid)
-        if missing_packs:
-            self["packs"] = [packid for packid in self["packs"] if packid not in missing_packs]
+                continue
         return packs
     
     @default

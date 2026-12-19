@@ -14,17 +14,25 @@ def parse_emoji(chars: str) -> list[str]:
         return [chars]
     return []
 
+def full_pack_name(packid: str) -> str:
+    watermark = str(WATERMARK)
+    if packid.lower().endswith(watermark.lower()):
+        return packid
+    return packid + watermark
+
 async def pack_exists(get_sticker_set, packid: str) -> bool:
     try:
         await get_sticker_set(packid)
-    except TelegramBadRequest:
-        return False
+    except TelegramBadRequest as e:
+        if "STICKERSET_INVALID" in str(e):
+            return False
+        raise
     return True
 
 async def delete_non_existent(get_sticker_set, user: baseDB.User) -> None:
     to_pop = []
     for pname in list(user["packs"]):
-        if not await pack_exists(get_sticker_set, pname+str(WATERMARK)):
+        if not await pack_exists(get_sticker_set, full_pack_name(pname)):
             to_pop.append(pname)
     for pname in to_pop:
         user.delete_pack(pname)
