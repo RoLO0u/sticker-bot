@@ -65,6 +65,7 @@ async def confirm_delete_sticker( \
             assert sticker_id and set_name
             await state.set_state(StartFSM.start)
             await bot.delete_sticker_set(set_name+str(WATERMARK))
+            user.delete_pack()
             await message.answer(texts["deleted"][user.lang], \
                 reply_markup=start_button(texts_buttons["start"][user.lang], texts_buttons["change_lang"]))
         

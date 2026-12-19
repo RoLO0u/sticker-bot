@@ -49,9 +49,10 @@ async def start_menu( \
             await delete_non_existent(bot.get_sticker_set, user)
 
             # user have packs
-            if user["packs"]:
+            packs = user.get_packs()
+            if packs:
                 await message.answer(texts["managing"][user.lang], \
-                    reply_markup=packs_inline(list(user.get_packs()), texts_buttons["start"][user.lang][1]))
+                    reply_markup=packs_inline(packs, texts_buttons["start"][user.lang][1]))
             
             else:
                 await message.answer(texts["managing_e"][user.lang])

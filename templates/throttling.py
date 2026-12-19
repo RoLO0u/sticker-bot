@@ -104,7 +104,7 @@ class ErrorsMiddleware(BaseMiddleware):
             return
     
         bot: Bot = data["bot"]
-        User: baseDB.User = data["User"]
+        User: Type[baseDB.User] = data["User"]
         user_id = str(event.update.message.from_user.id)
         time = timeSeconds()
 
@@ -112,13 +112,18 @@ class ErrorsMiddleware(BaseMiddleware):
         assert isinstance(my_storage, BaseStorage)
 
         chat_id = event.update.message.chat.id
-        user_id = str(event.update.message.from_user.id)
 
         key = StorageKey(bot_id=bot.id, chat_id=chat_id, user_id=int(user_id))
         user_storage: Dict[str, List[float | bool]] = await my_storage.get_data(key)
 
         data["user_id"] = user_id
-        data["user_lang"] = User._get(user_id)['language'] if User.is_exist(user_id) else 'en'
+        if User.is_exist(user_id):
+            user = User(user_id)
+            data["user"] = user
+            data["user_lang"] = user.lang
+        else:
+            data["user"] = None
+            data["user_lang"] = "en"
 
         if not user_storage or not user_storage.get("exception_data"):
             user_storage["exception_data"] = [time, False]

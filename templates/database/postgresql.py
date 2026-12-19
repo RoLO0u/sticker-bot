@@ -207,7 +207,16 @@ class User(baseDB.User):
             return Pack(chosen_pack)
     
     def get_packs(self) -> List[Dict[str, str]]:
-        return [{packid : Pack(packid)["title"]} for packid in self["packs"]]
+        packs: List[Dict[str, str]] = []
+        missing_packs: List[str] = []
+        for packid in list(self["packs"]):
+            try:
+                packs.append({packid: Pack(packid)["title"]})
+            except NotFoundException:
+                missing_packs.append(packid)
+        if missing_packs:
+            self["packs"] = [packid for packid in self["packs"] if packid not in missing_packs]
+        return packs
     
     @default
     def delete_pack(self, pack_name: Optional[str] = None, _cur: Optional[cursor] = None) -> None:
@@ -215,26 +224,42 @@ class User(baseDB.User):
         if pack_name is None:
             pack_name = self["name"]
             assert pack_name
-        pack = Pack(pack_name)
-        for pack_member in pack.pack["members"]:
-            user = User(pack_member)
-            member_packs: list = user.user["packs"]
-            member_packs.remove(pack.name)
-            user.change("packs", member_packs)
-        _cur.execute(read_sql("delete/pack.sql"), (pack.name,))
+        try:
+            pack = Pack(pack_name)
+        except NotFoundException:
+            pack = None
+
+        if pack is not None:
+            for pack_member in pack.pack["members"]:
+                if pack_member == self.id:
+                    continue
+                try:
+                    user = User(pack_member)
+                except NotFoundException:
+                    continue
+                member_packs: list = [p for p in user.user["packs"] if p != pack.name]
+                if len(member_packs) != len(user.user["packs"]):
+                    user["packs"] = member_packs
+                if user.user["name"] == pack.name:
+                    user["name"] = None
+            _cur.execute(read_sql("delete/pack.sql"), (pack.name,))
+
+        if pack_name in self.user["packs"]:
+            self["packs"] = [p for p in self.user["packs"] if p != pack_name]
+        if self.user["name"] == pack_name:
+            self["name"] = None
 
     @default
     def remove_from_pack(self, pack_id: str, _cur: Optional[cursor] = None) -> None:
         assert _cur
         members = Pack._get(pack_id)["members"]
-        if isinstance(members, list):
+        if isinstance(members, list) and self.id in members:
             members.remove(self.id)
 
-        user_packs = self["packs"]
-        user_packs.remove(pack_id)
+        user_packs = [p for p in self["packs"] if p != pack_id]
         
         Pack(pack_id).change("members", members)
-        User(self.id).change("packs", user_packs)
+        self["packs"] = user_packs
 
 class MiscDB(baseDB.MiscDB):
     

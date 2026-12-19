@@ -23,7 +23,7 @@ async def pack_exists(get_sticker_set, packid: str) -> bool:
 
 async def delete_non_existent(get_sticker_set, user: baseDB.User) -> None:
     to_pop = []
-    for pname in user["packs"]:
+    for pname in list(user["packs"]):
         if not await pack_exists(get_sticker_set, pname+str(WATERMARK)):
             to_pop.append(pname)
     for pname in to_pop:
