@@ -6,9 +6,8 @@ from aiogram.fsm.context import FSMContext
 from templates.FSM_groups import ChangeStickerFSM, ManagingFSM
 from templates.markups import single_button, managing_button_2
 from templates.types import Answers, texts, texts_buttons
-from templates.const import WATERMARK
 from templates.database import baseDB
-from templates.funcs import parse_emoji
+from templates.funcs import extract_custom_emoji_id, full_pack_name, parse_emoji
 
 router = Router()
 
@@ -22,7 +21,7 @@ async def choosing_sticker( \
     pack_name = user.user["name"]
     assert (message.sticker) and (pack_name)
     
-    if message.sticker.set_name != pack_name+str(WATERMARK):
+    if message.sticker.set_name != full_pack_name(pack_name):
         await message.answer(texts["managing_emoji_e1"][user.lang])
         return
     
@@ -35,6 +34,7 @@ async def choosing_sticker( \
 async def choosing_sticker_t( \
         message: types.Message, \
         state: FSMContext, \
+        bot: Bot, \
         user: baseDB.User \
         ) -> None:    
     answers = Answers(user.lang).get_cancel_btn()
@@ -45,8 +45,23 @@ async def choosing_sticker_t( \
             await message.answer(texts["managing2"][user.lang], \
                 reply_markup=managing_button_2(texts_buttons["managing_2"][user.lang]))
         case _:
-            await message.answer(texts["sticker_only_e"][user.lang], \
-                reply_markup=single_button(texts["cancel_button"][user.lang]))
+            custom_emoji_id = extract_custom_emoji_id(message)
+            if not custom_emoji_id:
+                await message.answer(texts["sticker_only_e"][user.lang], \
+                    reply_markup=single_button(texts["cancel_button"][user.lang]))
+                return
+
+            pack_name = user.user["name"]
+            assert pack_name
+            sticker_set = await bot.get_sticker_set(full_pack_name(pack_name))
+            matched = next((s for s in sticker_set.stickers if s.custom_emoji_id == custom_emoji_id), None)
+            if not matched:
+                await message.answer(texts["managing_emoji_e1"][user.lang])
+                return
+
+            user.change("sticker", matched.file_id)
+            await state.set_state(ChangeStickerFSM.get_emoji_to_change)
+            await message.answer(texts["managing_emoji_2"][user.lang].format(matched.emoji))
             
 @router.message(ChangeStickerFSM.get_emoji_to_change, F.text, F.chat.type=="private")
 async def get_emoji( \

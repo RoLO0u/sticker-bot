@@ -8,7 +8,7 @@ from templates.const import COMMON_EMOJI
 from templates.markups import single_button, packs_inline, start_button
 from templates.types import Answers, texts, texts_buttons
 from templates.FSM_groups import ManagingFSM, StartFSM
-from templates.funcs import parse_emoji
+from templates.funcs import parse_emoji, sync_missing_packs
 from templates.handlers.add_sticker import add_sticker
 
 router = Router()
@@ -42,13 +42,16 @@ async def getting_image( \
 async def choosing_emoji_query( \
         callback_query: types.CallbackQuery, \
         user: baseDB.User, \
-        state: FSMContext \
+        state: FSMContext, \
+        bot: Bot \
         ) -> None:
 
     assert callback_query.data and isinstance(callback_query.message, types.Message)
 
     emoji = callback_query.data[3:]
     user["emoji"] = emoji
+
+    await sync_missing_packs(bot.get_sticker_set, user)
 
     await state.set_state(ManagingFSM.add_inline)
     if callback_query.message.photo:
@@ -62,7 +65,8 @@ async def choosing_emoji_query( \
 async def choosing_emoji( \
         message: types.Message, \
         user: baseDB.User, \
-        state: FSMContext \
+        state: FSMContext, \
+        bot: Bot \
         ) -> None:
     
     assert message.text
@@ -79,6 +83,8 @@ async def choosing_emoji( \
         await message.answer(texts["emoji_only_e"][user.lang])
         return
     user["emoji"] = "".join(emoji)
+
+    await sync_missing_packs(bot.get_sticker_set, user)
 
     await state.set_state(ManagingFSM.add_inline)
     await message.answer(texts["choose_pack"][user.lang],

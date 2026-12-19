@@ -94,6 +94,10 @@ class User(Object):
         ...
 
     @abstractmethod
+    def sync_pack(self, name: str, title: str) -> None:
+        ...
+
+    @abstractmethod
     def delete_pack(self, pack_name: Optional[str] = None) -> None:
         ...
         

@@ -214,6 +214,29 @@ class User(baseDB.User):
             except NotFoundException:
                 continue
         return packs
+
+    @default
+    def sync_pack(self, name: str, title: str, _cur: Optional[cursor] = None) -> None:
+        assert _cur
+        try:
+            pack = Pack(name)
+        except NotFoundException:
+            if len(name) > 10:
+                return
+            _cur.execute(
+                """INSERT INTO public.packs(packid, title, adm, members, status, password)
+                   VALUES (%s, %s, %s, %s, %s, %s)
+                   ON CONFLICT (packid) DO NOTHING;""",
+                (name, title[:64], self.id, [self.id], "made", random_string()),
+            )
+            return
+
+        if pack["title"] != title[:64]:
+            pack["title"] = title[:64]
+        if self.id not in pack["members"]:
+            members = list(pack["members"])
+            members.append(self.id)
+            pack["members"] = members
     
     @default
     def delete_pack(self, pack_name: Optional[str] = None, _cur: Optional[cursor] = None) -> None:

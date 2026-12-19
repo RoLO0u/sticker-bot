@@ -6,7 +6,7 @@ from aiogram.fsm.context import FSMContext
 from templates.database import baseDB
 from templates.FSM_groups import StartFSM, ManagingFSM
 from templates.markups import managing_button_2, start_button, pack_link_button, single_button
-from templates.funcs import parse_emoji, get_create_add_info, pack_exists
+from templates.funcs import parse_emoji, get_create_add_info, get_sticker_set_or_none
 from templates.media import create_input_file
 from templates.const import WATERMARK, COMMON_EMOJI
 from templates.types import Answers, texts, texts_buttons
@@ -101,22 +101,25 @@ async def add_sticker( \
         state: FSMContext, \
         ) -> None:
 
-    try:
-        file = await create_input_file(bot, user["image"])
-    except ValueError as e:
-        await message.answer(e.args[0])
-        return
-
     pack_name, pack_name_plus, _, emoji = \
         await get_create_add_info(user)
 
-    if not await pack_exists(bot.get_sticker_set, pack_name_plus):
+    sticker_set = await get_sticker_set_or_none(bot.get_sticker_set, pack_name_plus)
+    if sticker_set is None:
         await state.set_state(StartFSM.start)
         user.delete_pack()
         user["name"] = None
         user["emoji"] = None
         await message.answer(texts["managing_add_e"][user.lang], \
             reply_markup=start_button(texts_buttons["start"][user.lang], texts_buttons["change_lang"]))
+        return
+
+    is_emoji = sticker_set.sticker_type == "custom_emoji"
+
+    try:
+        file = await create_input_file(bot, user["image"], is_emoji=is_emoji)
+    except ValueError as e:
+        await message.answer(e.args[0])
         return
 
     try:
@@ -128,8 +131,9 @@ async def add_sticker( \
             await state.set_state(ManagingFSM.menu)
             user["emoji"] = None
 
+            pack_url_prefix = "https://t.me/addemoji/" if is_emoji else "https://t.me/addstickers/"
             await message.answer(texts["added1"][user.lang], \
-                reply_markup=pack_link_button(texts["created_inline"][user.lang], "https://t.me/addstickers/" + pack_name + str(WATERMARK)))
+                reply_markup=pack_link_button(texts["created_inline"][user.lang], pack_url_prefix + pack_name_plus))
             await message.answer(texts["created2"][user.lang], \
                 reply_markup=managing_button_2(texts_buttons["managing_2"][user.lang]))
 

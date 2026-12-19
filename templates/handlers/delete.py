@@ -7,7 +7,7 @@ from aiogram.fsm.context import FSMContext
 from templates.database import baseDB
 from templates.FSM_groups import StartFSM, ManagingFSM
 from templates.markups import start_button, managing_button_2, managing_del_conf
-from templates.const import WATERMARK
+from templates.funcs import extract_custom_emoji_id, full_pack_name
 from templates.types import Answers, texts, texts_buttons
 
 router = Router()
@@ -27,7 +27,7 @@ async def delete_sticker_from_pack( \
 
     name = user["name"]
     assert name
-    sticker_set = await bot.get_sticker_set(name+str(WATERMARK))
+    sticker_set = await bot.get_sticker_set(full_pack_name(name))
     stickers_un_id = [sticker.file_unique_id for sticker in sticker_set.stickers]
 
     # checking if sticker in user stickerpack
@@ -64,7 +64,7 @@ async def confirm_delete_sticker( \
             set_name = user["name"]
             assert sticker_id and set_name
             await state.set_state(StartFSM.start)
-            await bot.delete_sticker_set(set_name+str(WATERMARK))
+            await bot.delete_sticker_set(full_pack_name(set_name))
             user.delete_pack()
             await message.answer(texts["deleted"][user.lang], \
                 reply_markup=start_button(texts_buttons["start"][user.lang], texts_buttons["change_lang"]))
@@ -81,6 +81,7 @@ async def confirm_delete_sticker( \
 async def delete_sticker_from_pack_t( \
         message: types.Message, \
         state: FSMContext, \
+        bot: Bot, \
         user: baseDB.User 
         ) -> None:
 
@@ -92,7 +93,30 @@ async def delete_sticker_from_pack_t( \
             await message.answer(texts["managing2"][user.lang], \
                 reply_markup=managing_button_2(texts_buttons["managing_2"][user.lang]))
         case _:
-            await message.answer(texts["sticker_only_e"][user.lang])
+            custom_emoji_id = extract_custom_emoji_id(message)
+            if not custom_emoji_id:
+                await message.answer(texts["sticker_only_e"][user.lang])
+                return
+
+            name = user["name"]
+            assert name
+            sticker_set = await bot.get_sticker_set(full_pack_name(name))
+            matched = next((s for s in sticker_set.stickers if s.custom_emoji_id == custom_emoji_id), None)
+            if not matched:
+                await message.answer(texts["managing_del_e"][user.lang])
+                return
+
+            if len(sticker_set.stickers) <= 1:
+                await state.set_state(ManagingFSM.delete_sticker)
+                user.change("sticker", matched.file_id)
+                await message.answer(texts["managing_del_conf"][user.lang],
+                    reply_markup=managing_del_conf(texts_buttons["managing_del_conf"][user.lang]))
+                return
+
+            await state.set_state(ManagingFSM.menu)
+            await bot.delete_sticker_from_set(matched.file_id)
+            await message.answer(texts["deleted"][user.lang], \
+                reply_markup=managing_button_2(texts_buttons["managing_2"][user.lang]))
 
 @router.message(ManagingFSM.are_you_sure, F.text, F.chat.type=="private")
 async def confirming_pack_deleting( \
@@ -123,7 +147,7 @@ async def confirming_pack_deleting( \
             # for sticker in sticker_set.stickers:
             #     await bot.delete_sticker_from_set(sticker.file_id)
 
-            await bot.delete_sticker_set(set_name+str(WATERMARK))
+            await bot.delete_sticker_set(full_pack_name(set_name))
             user.delete_pack()
 
             await message.answer(texts["pack_deleted"][user.lang], \

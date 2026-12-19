@@ -7,8 +7,8 @@ from aiogram.enums import ParseMode
 
 from templates.database import baseDB
 from templates.FSM_groups import StartFSM, ManagingFSM, JoiningFSM, ChangeStickerFSM
-from templates.markups import start_button, managing_button_2, packs_inline, single_button, kick_member_button
-from templates.funcs import delete_non_existent, has_stickers, random_string
+from templates.markups import start_button, managing_button_2, packs_inline, single_button, kick_member_button, pack_link_button
+from templates.funcs import delete_non_existent, full_pack_name, random_string
 from templates.const import WATERMARK
 from templates.types import Answers, texts, texts_buttons
 
@@ -87,11 +87,17 @@ async def menu( \
         case answers.show_btn:
             pack_name = user["name"]
             assert pack_name
-            if await has_stickers(pack_name, bot.get_sticker_set):
-                sticker = await bot.get_sticker_set(pack_name+str(WATERMARK))
-                await message.answer_sticker(sticker=sticker.stickers[0].file_id)
-            else:
+            pack_name_plus = full_pack_name(pack_name)
+            sticker_set = await bot.get_sticker_set(pack_name_plus)
+            if not sticker_set.stickers:
                 await message.answer(texts["managing_show_e"][user.lang])
+            elif sticker_set.sticker_type == "custom_emoji":
+                await message.answer(
+                    sticker_set.title,
+                    reply_markup=pack_link_button(texts["created_inline"][user.lang], "https://t.me/addemoji/" + pack_name_plus),
+                )
+            else:
+                await message.answer_sticker(sticker=sticker_set.stickers[0].file_id)
         
         case answers.invite_btn:
             pack = user.get_chosen()
@@ -172,7 +178,7 @@ async def set_title( \
         case _ if len(message.text) < 64:
             pack_id = user["name"]
             assert pack_id
-            if await bot.set_sticker_set_title(pack_id+str(WATERMARK), message.text):
+            if await bot.set_sticker_set_title(full_pack_name(pack_id), message.text):
                 Pack(pack_id).change("title", message.text)
                 await state.set_state(ManagingFSM.menu)
                 await message.answer(texts["managed_title"][user.lang], \
